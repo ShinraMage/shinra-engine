@@ -28,6 +28,9 @@ EXAMPLES=$(cd "${EXAMPLES:-../shinra-examples}" && pwd)
 export SHINRA_EXAMPLES="$EXAMPLES"
 
 cargo build -p se-cli
+# Browser players are built on these two elsewhere: they must keep compiling
+# for the web. se-gpu brings se-vm with it.
+cargo build -p se-gpu --target "$TARGET"
 # Explicit list, not --workspace: legacy crates (se-host, se-render, most of
 # se-abi) must not be able to fail CI.
 cargo test -p se-contract -p se-macro -p se -p se-vm -p se-gpu -p se-cli -p se-tui

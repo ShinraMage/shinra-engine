@@ -1,6 +1,20 @@
 # Changelog
 
 
+## Unreleased
+
+- The engine is the replaceable core, not a finished player. The browser player
+  (`se-web`, its page and `scripts/{web,web-pkg,site}.sh`) moved to
+  `shinra-examples/web/`; a release no longer carries a `web/` directory. CI
+  compiles `se-vm` and `se-gpu` for wasm32.
+- Fixed: a shader that does not validate panicked the IDE; one key press
+  reached several ticks; a contract change whose build failed never recovered;
+  adding or removing an asset reopened the game endlessly; a game that would not
+  load on a swipe left the deck naming it; a file saved during a compile was
+  never built; loading a save after a blob grew could overwrite its neighbour;
+  a picture could be drawn at another frame's size after a resize; OBJ files
+  with `vt u` only, or uv indices and no `vt`, were refused.
+
 ## [0.30.2] — 2026-12-04
 
 ### Changed

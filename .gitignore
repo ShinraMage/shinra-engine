@@ -19,7 +19,5 @@ vscode-ext/out/
 node_modules/
 vscode-ext/node_modules/
 dist/
-web/games/
-web/pkg/
 # Compiled wasm modules are always build output.
 *.wasm
