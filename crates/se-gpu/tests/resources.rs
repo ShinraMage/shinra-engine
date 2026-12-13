@@ -46,3 +46,14 @@ fn png_round_trips() {
 fn other_kinds_are_blobs() {
     assert!(decode("txt", b"hi").unwrap().is_none());
 }
+
+#[test]
+fn a_vt_with_only_u_loads() {
+    parse_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.5\nf 1/1 2/1 3/1\n").unwrap();
+}
+
+#[test]
+fn uv_indices_without_any_vt_are_ignored() {
+    let m = parse_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1/1 2/2 3/3\n").unwrap();
+    assert_eq!(m.vertices.len(), 3);
+}

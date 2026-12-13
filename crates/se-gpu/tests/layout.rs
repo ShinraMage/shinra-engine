@@ -75,3 +75,11 @@ fn swapped_fields_are_at_the_wrong_offsets() -> Result<()> {
 fn a_missing_frame_record_is_refused() -> Result<()> {
     refused(|m| m.all.retain(|r| r.name != "frame"), "render.frame")
 }
+
+#[test]
+fn a_shader_that_does_not_compile_is_an_error_not_a_panic() -> Result<()> {
+    let meta = meta_with(|_| {})?;
+    let e = Gpu::new(&meta, "fn nonsense(", 8, 8).err().expect("accepted junk WGSL");
+    assert!(e.to_string().contains("does not compile"), "{e}");
+    Ok(())
+}

@@ -31,6 +31,12 @@ pub fn swap(live: &mut Live, src: &GameSrc, out: &Path, cat: &str, name: &str, s
         let mut g = make_gpu(&live.vm, out, &bytes, size)?;
         // A fresh Gpu holds no meshes or images; upload them again by id.
         crate::live::load_assets(&mut live.vm, &mut |id, r| g.set_resource(id, r), src, out, &mut |_| {})?;
+        // Pipelines are built at first draw, so draw once before letting go of
+        // the old Gpu: a shader that only fails then is still refused here.
+        live.vm.record_only()?;
+        let (cmds, _) = se_gpu::command::read(&live.vm.meta, live.vm.bytes())?;
+        g.replay(&live.vm.meta, &live.vm.world, live.vm.bytes(), &cmds)?;
+        g.pixels()?;
         Ok(Some(g))
     });
     match gpu {
@@ -96,7 +102,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             match live.render.try_recv_reply() {
-                Some(RenderReply::Picture(px)) => return px,
+                Some(RenderReply::Picture(px, _)) => return px,
                 Some(RenderReply::TimedOut) => panic!("worker reported a GPU timeout on a healthy Gpu"),
                 Some(RenderReply::Failed(e)) => panic!("worker reported a replay error: {e}"),
                 None => {

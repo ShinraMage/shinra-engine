@@ -40,10 +40,16 @@ impl Gpu {
         let info = adapter.get_info();
         let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await?;
 
+        // Without a scope wgpu panics on a shader that does not validate, and
+        // a shader is something a person is in the middle of editing.
+        device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("contract.wgsl + se.wgsl"),
             source: wgpu::ShaderSource::Wgsl(shader.into()),
         });
+        if let Some(e) = device.pop_error_scope().await {
+            anyhow::bail!("the shader does not compile: {e}");
+        }
 
         let bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,

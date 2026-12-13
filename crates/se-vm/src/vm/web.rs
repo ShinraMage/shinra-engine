@@ -104,6 +104,10 @@ impl Vm {
         self.world.set_len(&self.meta, &mut self.mem, pool, len)
     }
 
+    pub(crate) fn reset_blob_caps(&mut self) -> Result<()> {
+        self.world.reset_blob_caps(&self.meta, &self.mem)
+    }
+
     /// The current length of a pool, read back from the arena.
     pub(crate) fn read_pool_len(&mut self, pool: u32) -> Result<u32> {
         self.world.len_of(&self.meta, &self.mem, pool)

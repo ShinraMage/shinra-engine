@@ -80,7 +80,15 @@ pub fn parse_obj(text: &str) -> Result<MeshData> {
         match parts.first().copied() {
             Some("v") => pos.push(floats(&parts[1..], line)?),
             Some("vn") => nor.push(floats(&parts[1..], line)?),
-            Some("vt") => uv.push(floats(&parts[1..], line)?),
+            // `v` is optional in `vt u [v [w]]`.
+            Some("vt") => {
+                let [u] = floats(&parts[1..], line)?;
+                let v = match parts.get(2) {
+                    Some(_) => floats::<1>(&parts[2..], line)?[0],
+                    None => 0.0,
+                };
+                uv.push([u, v]);
+            }
             Some("f") => {
                 if parts.len() < 4 {
                     bail!("obj line {line}: a face needs at least 3 vertices");
@@ -90,7 +98,8 @@ pub fn parse_obj(text: &str) -> Result<MeshData> {
                     let mut f = p.split('/');
                     let v = index(f.next().unwrap_or(""), pos.len(), line)?;
                     let vt = match f.next() {
-                        Some(s) if !s.is_empty() => Some(index(s, uv.len(), line)?),
+                        // With no `vt` at all there is nothing to name.
+                        Some(s) if !s.is_empty() && !uv.is_empty() => Some(index(s, uv.len(), line)?),
                         _ => None,
                     };
                     let vn = match f.next() {

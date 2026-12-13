@@ -87,3 +87,18 @@ fn mirrors() {
     assert_eq!(vm.world.blob_top, top);
     assert_eq!(vm.world.pool_len, len);
 }
+
+/// A region a blob grew into after the save is not in the loaded arena, so the
+/// next put must not treat its size as room at the old address.
+#[test]
+fn a_blob_grown_after_the_save_does_not_overwrite_its_neighbour_after_load() {
+    let mut vm = vm();
+    let (a, _) = vm.put_blob(0, &[1; 16]).unwrap();
+    let (b, _) = vm.put_blob(1, &[2; 16]).unwrap();
+    let file = vm.save(0);
+    vm.put_blob(0, &[3; 100]).unwrap();
+    vm.load_save(&file).unwrap();
+    let (at, _) = vm.put_blob(0, &[4; 50]).unwrap();
+    assert_ne!(at, a, "50 bytes do not fit the 16 the save holds");
+    assert_eq!(vm.read(b, 16).unwrap(), [2; 16]);
+}

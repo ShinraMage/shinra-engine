@@ -275,6 +275,12 @@ impl Vm {
         self.world.put_blob(&self.meta, &mut mem, slot, payload)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn reset_blob_caps(&mut self) -> Result<()> {
+        let mem = NativeMem { memory: self.memory, store: &mut self.store };
+        self.world.reset_blob_caps(&self.meta, &mem)
+    }
+
     /// Ask for a pool to hold `len` rows. Nothing spawns: a control var asks,
     /// and the host answers by moving one number.
     #[cfg(not(target_arch = "wasm32"))]
@@ -328,6 +334,7 @@ impl Vm {
         // against the restored `sound.seq` already gives "equal → silent,
         // differs → fires once"; resetting it here would break one case.
         self.world.blob_top = end as u32;
+        self.reset_blob_caps()?;
         for p in 0..self.world.pool_len.len() as u32 {
             let len = self.read_pool_len(p)?;
             self.world.pool_len[p as usize] = len;

@@ -64,3 +64,31 @@ fn a_broken_tick_fails_once_and_a_fix_reloads() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// A contract edit whose build fails must still reopen once the module is
+/// fixed, without the contract being touched again.
+#[test]
+fn a_fixed_module_reopens_a_contract_change_that_failed_to_build() {
+    let root = copy_game2(&format!("game2-contract-{}", std::process::id()));
+    let deck = Deck::open(&root).unwrap();
+    let opts = Options { profile: "debug".into(), frames: None, game: None, render: None, watch: false, pad: None };
+    let size = (64, 36);
+    let mut live = live::open(&deck, &opts, size, &mut Vec::new()).unwrap();
+    let out = Path::new("target").join("shinra").join(&deck.src().name);
+    let mut rl = Reloader::new(root.clone(), out, Selection { game: None, render: None }, "debug".into());
+
+    let game = root.join("game/game2.rs");
+    let good = fs::read_to_string(&game).unwrap();
+    fs::write(&game, "not rust").unwrap();
+    bump(&root.join("contract.wit"));
+    assert_eq!(rl.poll(&mut live, size).unwrap(), Outcome::Restart);
+    assert!(live::open(&deck, &opts, size, &mut Vec::new()).is_err());
+    rl.restart_failed();
+    assert_eq!(rl.poll(&mut live, size).unwrap(), Outcome::Nothing);
+
+    fs::write(&game, &good).unwrap();
+    bump(&game);
+    assert_eq!(rl.poll(&mut live, size).unwrap(), Outcome::Restart);
+    live::open(&deck, &opts, size, &mut Vec::new()).unwrap();
+    let _ = fs::remove_dir_all(&root);
+}

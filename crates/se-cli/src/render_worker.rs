@@ -30,7 +30,8 @@ pub enum RenderRequest {
 }
 
 pub enum RenderReply {
-    Picture(Vec<u8>),
+    /// The pixels and the size they were rendered at.
+    Picture(Vec<u8>, (u32, u32)),
     TimedOut,
     Failed(String),
 }
@@ -50,7 +51,7 @@ pub struct RenderWorker {
 fn reply_for(gpu: &mut Gpu, meta: &Meta, world: &World, mem: &[u8], cmds: &[Command]) -> RenderReply {
     let rendered = gpu.replay(meta, world, mem, cmds).and_then(|_| gpu.pixels());
     match rendered {
-        Ok(p) => RenderReply::Picture(p),
+        Ok(p) => RenderReply::Picture(p, gpu.size()),
         Err(e) if matches!(e.downcast_ref::<wgpu::PollError>(), Some(wgpu::PollError::Timeout)) => {
             RenderReply::TimedOut
         }

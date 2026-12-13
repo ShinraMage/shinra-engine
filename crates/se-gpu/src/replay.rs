@@ -46,7 +46,21 @@ impl Gpu {
         cmds: &[Command],
     ) -> Result<Report> {
         let start = Timer::start();
+        // What a shader or a draw gets wrong only shows here (a missing entry
+        // point, a bad uniform size). Uncaught, wgpu panics. A browser cannot
+        // block on the scope and reports these itself.
+        #[cfg(not(target_arch = "wasm32"))]
+        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let result = self.replay_inner(meta, world, mem, cmds);
+        #[cfg(not(target_arch = "wasm32"))]
+        let result = match pollster::block_on(self.device.pop_error_scope()) {
+            Some(e) => {
+                // One of these may be the invalid object; build them again.
+                self.pipelines.clear();
+                Err(anyhow::anyhow!("GPU rejected the frame: {e}"))
+            }
+            None => result,
+        };
         self.last_cost.set(start.elapsed());
         result
     }

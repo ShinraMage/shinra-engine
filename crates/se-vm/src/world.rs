@@ -279,6 +279,16 @@ impl World {
         Ok((at, len))
     }
 
+    /// Re-read how much each blob slot may rewrite in place, after the arena
+    /// was replaced. A region allocated since then is not there any more, so
+    /// a slot may only claim the span the arena now publishes.
+    pub fn reset_blob_caps(&mut self, m: &Meta, mem: &dyn Mem) -> Result<()> {
+        for (slot, cap) in self.blob_cap.iter_mut().enumerate() {
+            *cap = r32(mem, m.blobs_at + slot as u32 * SPAN_BYTES + 4)?;
+        }
+        Ok(())
+    }
+
     pub fn row_at(&self, column: u32, row: u32) -> u32 {
         self.base[column as usize] + row * self.stride[column as usize]
     }

@@ -24,6 +24,7 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal as RTerminal;
 use se_gpu::command;
 use se_tui::{Areas, Ide, Mode, Pixels, TextArtMode, Terminal};
+use se_vm::input::Keys;
 use se_vm::memory::Slot;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -85,34 +86,16 @@ fn should_skip_render(remaining: Option<Duration>, last_cost: Duration) -> bool 
     remaining.is_some_and(|r| r < last_cost)
 }
 
-/// Resolve this tick's displayed resolution from whatever `reply` the render
-/// worker handed back and whether this tick's own snapshot send succeeded.
-///
-/// A reply waiting at the start of a tick belongs to an *earlier* tick's
-/// send — the worker's reply channel always lags the request channel by at
-/// least one render (`render_worker.rs`'s channels are each bound to 1, and
-/// the worker's `recv()` frees the request slot before it starts rendering,
-/// so a later send can succeed while an earlier request is still in
-/// flight). So `inflight_screen` must be read — and taken — for that reply
-/// before this tick's own `sent` overwrites it with `screen`; reversing the
-/// order stamps `shown` with the wrong tick's resolution for one frame after
-/// any resize (task-291 introduced `inflight_screen` but left the two
-/// touches in that reversed order).
-///
-/// Pulled out of the loop for the same reason `advance_steps` is: a
-/// deterministic unit test, without a real render thread's timing.
-fn resolve_shown(
-    inflight_screen: &mut Option<(u32, u32)>,
-    shown: (u32, u32),
-    got_picture: bool,
-    sent: bool,
-    screen: (u32, u32),
-) -> (u32, u32) {
-    let shown = if got_picture { inflight_screen.take().unwrap_or(shown) } else { shown };
-    if sent {
-        *inflight_screen = Some(screen);
-    }
-    shown
+/// The keys the next tick should see: `now`, plus any press or release from
+/// draws that ran no tick. Without the carry an edge would be lost there.
+fn carry_edges(pending: Keys, now: Keys) -> Keys {
+    Keys { pressed: now.pressed | pending.pressed, released: now.released | pending.released, ..now }
+}
+
+/// `keys` once a tick has seen them: held state stays, edges are spent, so a
+/// draw that runs several ticks does not deliver one press several times.
+fn spent(keys: Keys) -> Keys {
+    Keys { pressed: 0, released: 0, ..keys }
 }
 
 pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
@@ -153,7 +136,8 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
     let mut picture: Vec<u8> = Vec::new();
     // Size `picture` matches, lagging `screen` till a reply arrives for it.
     let mut shown = (0u32, 0u32);
-    let mut inflight_screen: Option<(u32, u32)> = None;
+    // Key edges no tick has seen yet; see `carry_edges`.
+    let mut pending = Keys::default();
     // No real audio device exists to target yet; see audio.rs.
     let mut audio_sink = HeadlessSink::default();
 
@@ -194,12 +178,13 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
         }
         // `n` — the swipe. A different game is a different contract, so
         // nothing is carried over: the old one is dropped whole.
-        if (it.next_game || it.prev_game) && deck.step(if it.next_game { 1 } else { -1 }) {
-            ide.current = deck.current;
-            ide.note(format!("→ {}", ide.games[deck.current]));
-            reopen(&deck, &opt, screen, &mut ide, &mut live);
+        if (it.next_game || it.prev_game)
+            && switch(&mut deck, if it.next_game { 1 } else { -1 }, &opt, screen, &mut ide, &mut live)
+        {
             reloader = None;
+            index = 0;
             acc = 0.0;
+            pending = Keys::default();
         }
 
         // Match the framebuffer to the panel that was actually drawn, and to
@@ -224,15 +209,19 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
 
         // The keyboard is a control var: written before the tick, read by the
         // game at an address the contract fixed, with no host call.
-        live.vm
-            .set_input(keys_of(&term, &mut touch, term.play, &areas))?;
+        let keys = carry_edges(pending, keys_of(&term, &mut touch, term.play, &areas));
+        live.vm.set_input(keys)?;
 
         if opt.watch && polled.elapsed() >= WATCH {
             polled = Instant::now();
-            if watch(&deck, &opt, screen, &mut ide, &mut live, &mut reloader)
-                && !reopen(&deck, &opt, screen, &mut ide, &mut live)
-            {
-                reloader.as_mut().map(Reloader::restart_failed);
+            if watch(&deck, &opt, screen, &mut ide, &mut live, &mut reloader) {
+                if reopen(&deck, &opt, screen, &mut ide, &mut live) {
+                    // It remembers the asset list of the game it just replaced.
+                    reloader = None;
+                    index = 0;
+                } else if let Some(r) = reloader.as_mut() {
+                    r.restart_failed();
+                }
             }
         }
 
@@ -243,6 +232,7 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
         let stepped = if ide.mode.is_play() {
             let (steps, new_acc) = advance_steps(acc, dt);
             acc = new_acc;
+            pending = if steps == 0 { keys } else { Keys::default() };
             let mut r = Ok((0, 0));
             for _ in 0..steps {
                 if let Some(ps) = pad_source.as_mut() {
@@ -252,6 +242,9 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
                     }
                 }
                 r = live.vm.frame(index as u32);
+                if let Err(e) = live.vm.set_input(spent(keys)) {
+                    r = Err(e);
+                }
                 if r.is_err() {
                     break;
                 }
@@ -271,6 +264,8 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
             }
             if steps == 0 { live.vm.record_only() } else { r }
         } else {
+            // A key pressed in the editor is not owed to the game.
+            pending = Keys::default();
             live.vm.record_only()
         };
         for o in live.vm.take_overruns() {
@@ -289,24 +284,19 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
         // alone whenever nothing new has arrived — same visual result as the
         // old time-budget skip, now arising from the worker still being busy
         // (a full channel) instead of a guess about render cost.
-        // Read whatever reply is waiting before sending this tick's snapshot:
-        // that reply belongs to an earlier tick, so `resolve_shown` must
-        // resolve it against `inflight_screen`'s old value before the send
-        // below overwrites it with this tick's `screen`.
         let reply = live.render.try_recv_reply();
-        let got_picture = matches!(reply, Some(RenderReply::Picture(_)));
-        let sent = match command::read(&live.vm.meta, live.vm.bytes()) {
-            Ok((cmds, _)) => live.render.try_send_snapshot(live.vm.meta.clone(), live.vm.world.clone(), live.vm.bytes().to_vec(), cmds),
-            Err(e) => {
-                ide.note(format!("commands: {e:#}"));
-                false
+        match command::read(&live.vm.meta, live.vm.bytes()) {
+            // A busy worker refuses it; the next draw offers a fresher one.
+            Ok((cmds, _)) => {
+                live.render.try_send_snapshot(live.vm.meta.clone(), live.vm.world.clone(), live.vm.bytes().to_vec(), cmds);
             }
-        };
-        shown = resolve_shown(&mut inflight_screen, shown, got_picture, sent, screen);
+            Err(e) => ide.note(format!("commands: {e:#}")),
+        }
         match reply {
-            Some(RenderReply::Picture(p)) => {
+            Some(RenderReply::Picture(p, size)) => {
                 live.cache_render();
                 picture = p;
+                shown = size;
             }
             Some(RenderReply::TimedOut) => handle_render_timeout(&mut live, &mut ide),
             Some(RenderReply::Failed(e)) => {
@@ -378,6 +368,22 @@ fn handle_render_failure(live: &mut crate::live::Live, ide: &mut se_tui::Ide, no
 /// downcast here.
 fn handle_render_timeout(live: &mut crate::live::Live, ide: &mut se_tui::Ide) {
     handle_render_failure(live, ide, "replay: GPU timed out".to_string(), "GPU replay timed out".to_string());
+}
+
+/// Swipe to the game `delta` away. One that will not load is stepped back
+/// from, so the deck, the title and the save files still name the running one.
+fn switch(deck: &mut Deck, delta: i32, opt: &Options, screen: (u32, u32), ide: &mut Ide, live: &mut crate::live::Live) -> bool {
+    if !deck.step(delta) {
+        return false;
+    }
+    ide.current = deck.current;
+    ide.note(format!("→ {}", ide.games[deck.current]));
+    if reopen(deck, opt, screen, ide, live) {
+        return true;
+    }
+    deck.step(-delta);
+    ide.current = deck.current;
+    false
 }
 
 /// Stand the deck's current entry up again, dropping the old game whole. On

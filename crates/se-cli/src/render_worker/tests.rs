@@ -96,9 +96,37 @@ fn snapshot_round_trips_to_one_reply_matching_a_direct_replay() -> Result<()> {
     assert!(worker.try_send_snapshot(snap.meta, snap.world, snap.mem, snap.cmds));
 
     match recv_within(&worker, Duration::from_secs(5)) {
-        RenderReply::Picture(px) => assert_eq!(px, expected, "worker pixels differ from a direct replay"),
+        RenderReply::Picture(px, size) => {
+            assert_eq!(px, expected, "worker pixels differ from a direct replay");
+            assert_eq!(size, (16, 16));
+        }
         RenderReply::TimedOut => panic!("worker reported a GPU timeout on a healthy Gpu"),
         RenderReply::Failed(e) => panic!("worker reported a replay error: {e}"),
+    }
+    Ok(())
+}
+
+/// Two snapshots can be outstanding around a resize; each reply names the size
+/// it was rendered at, so neither is drawn with the other's.
+#[test]
+fn a_reply_is_labelled_with_the_size_it_was_rendered_at() -> Result<()> {
+    let (gpu, a) = rig()?;
+    let (_, b) = rig()?;
+    let worker = RenderWorker::spawn_with_delay(gpu, Duration::from_millis(50));
+    assert!(worker.try_send_snapshot(a.meta, a.world, a.mem, a.cmds));
+    worker.resize(32, 8);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (meta, world, mem, cmds) = (b.meta, b.world, b.mem, b.cmds);
+    while !worker.try_send_snapshot(meta.clone(), world.clone(), mem.clone(), cmds.clone()) {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for want in [(16, 16), (32, 8)] {
+        let RenderReply::Picture(px, size) = recv_within(&worker, Duration::from_secs(5)) else {
+            panic!("no picture")
+        };
+        assert_eq!(size, want);
+        assert_eq!(px.len(), (size.0 * size.1 * 4) as usize);
     }
     Ok(())
 }

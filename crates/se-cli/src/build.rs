@@ -24,6 +24,7 @@ use anyhow::{bail, Context, Result};
 use se_vm::memory::{Slot, STACK_SIZE};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::SystemTime;
 
 /// Where `libse.rlib` lives, built for the target a module is.
 ///
@@ -208,8 +209,20 @@ pub(crate) fn compile(
     c.arg("-L").arg(format!("dependency={}", engine.host_deps.display()));
     c.arg("-C").arg(if profile == "release" { "opt-level=3" } else { "opt-level=1" });
     c.arg("-o").arg(&wasm).arg(&root);
+    let started = SystemTime::now();
     run(c, &format!("{}/{name}", cat.name))?;
+    stamp(&wasm, started)?;
     Ok(wasm)
+}
+
+/// Date an output by when its build began, not when it was written, so a source
+/// saved while the compiler ran still reads as newer.
+fn stamp(output: &Path, started: SystemTime) -> Result<()> {
+    std::fs::File::options()
+        .write(true)
+        .open(output)
+        .and_then(|f| f.set_modified(started))
+        .with_context(|| format!("dating {}", output.display()))
 }
 
 /// Build the contract, then every module against it.
@@ -222,12 +235,11 @@ pub fn build(src: &GameSrc, out: &Path, profile: &str) -> Result<Built> {
 
     // The contract first: nothing else means anything without it, and a change
     // to it is not a reload — it is a different game.
+    let started = SystemTime::now();
     let g = se_contract::generate(&src.contract)?;
     let contract_rs = out.join("contract.rs");
     std::fs::write(&contract_rs, &g.rust)?;
     std::fs::write(out.join("contract.wgsl"), &g.wgsl)?;
-    let contract_wasm = out.join("contract.wasm");
-    std::fs::write(&contract_wasm, &g.module)?;
 
     let assets = src.asset_ids();
     let mut modules = Vec::new();
@@ -248,5 +260,10 @@ pub fn build(src: &GameSrc, out: &Path, profile: &str) -> Result<Built> {
             }
         }
     }
+    // Last: it is what says the outputs match contract.wit. Written earlier, a
+    // module that then failed left a new contract nothing would reopen for.
+    let contract_wasm = out.join("contract.wasm");
+    std::fs::write(&contract_wasm, &g.module)?;
+    stamp(&contract_wasm, started)?;
     Ok(Built { contract: contract_wasm, modules })
 }
