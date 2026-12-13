@@ -13,7 +13,6 @@
 //! `process/`, `render/`, `game/` beside it. There is no project file to keep
 //! in sync with the tree.
 
-mod audio;
 mod build;
 mod deck;
 mod discover;
@@ -21,7 +20,8 @@ mod edit;
 mod inspect;
 mod intents;
 mod live;
-mod pad;
+#[cfg(test)]
+mod pad_tests;
 mod reload;
 mod render_worker;
 mod report;

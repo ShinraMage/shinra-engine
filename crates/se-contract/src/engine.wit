@@ -44,6 +44,12 @@ interface control {
     mouse-x: f32,
     mouse-y: f32,
     mouse-down: u32,
+    /// A finished touch stroke: 0 none, 1 tap, 2 left, 3 right, 4 up,
+    /// 5 down, 6 `V`, 7 caret, 8 zigzag, 9 circle. Set for one tick.
+    gesture: u32,
+    /// Where that stroke began, in the same units as `mouse-x`/`mouse-y`.
+    gesture-x: f32,
+    gesture-y: f32,
   }
 
   /// A sound request. `seq` is bumped by the writer on every request so the

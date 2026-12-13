@@ -243,6 +243,7 @@ the host uploads is the column's own bytes at its own stride.
 | `se` | what a module compiles against: `no_std`, re-exports `#[se::stage]` |
 | `se-vm` | the wasmtime host: one memory, the world (pools, columns, blobs), load/swap/rollback, fuel, saves, input |
 | `se-gpu` | headless wgpu: replays the command list, reads back pixels |
+| `se-play` | what any player needs: fixed steps, touch strokes, gamepad, sound, the deck |
 | `se-tui` | the terminal IDE: panels, text-art viewport, log |
 | `se-cli` | the `shinra` binary: discover, build, run, reload, shot |
 
@@ -291,6 +292,20 @@ apt-get install -y mesa-vulkan-drivers libvulkan1
 This is a supported configuration, not a fallback — the engine is headless and
 never opens a window. `docker compose run ide` uses an image with it installed;
 `docker compose run ci` runs `scripts/ci.sh`.
+
+## Touch first
+
+One finger, anywhere, no on-screen buttons. A finished stroke arrives for one
+tick as `input.gesture`, with where it began in `input.gesture-x`/`-y`:
+
+| `gesture` | 1 | 2–5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|
+| stroke | tap | left, right, up, down | `V` | `Λ` | zigzag | circle |
+
+The finger's live position is `input.mouse-x`/`-y`/`-down`, for dragging. A
+game written for keys plays by touch too: a tap is also space and enter, and a
+straight stroke is also that arrow. The recogniser is `se-play`'s, so every
+player reads a drawing the same way.
 
 ## Known limits
 

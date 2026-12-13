@@ -53,7 +53,7 @@ services:
       - cargo:/cargo
     working_dir: /engine
 
-  # The same script CI runs: build, test, build examples, shoot them.
+  # The same script CI runs: build, test, then build and draw the fixture games.
   #   docker compose --profile test run --rm ci
   ci:
     profiles: ["test"]
@@ -61,11 +61,8 @@ services:
       context: .
       network: host
     command: ["bash", "scripts/ci.sh"]
-    environment:
-      EXAMPLES: /examples
     volumes:
       - .:/engine
-      - ../shinra-examples:/examples
       - cargo:/cargo
     working_dir: /engine
 volumes:

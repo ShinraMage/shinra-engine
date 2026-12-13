@@ -78,13 +78,11 @@ mod tests {
     use std::time::{Duration, Instant};
 
     fn deck() -> Deck {
-        let root = std::env::var("SHINRA_EXAMPLES")
-            .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../shinra-examples").into());
-        Deck::open(&Path::new(&root).join("game1")).expect("game1")
+        Deck::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/game2")).expect("game2")
     }
 
     fn opts() -> Options {
-        Options { profile: "debug".into(), frames: None, game: None, render: Some("solid".into()), watch: false, pad: None }
+        Options { profile: "debug".into(), frames: None, game: None, render: Some("flat".into()), watch: false, pad: None }
     }
 
     /// `Gpu` lives on the worker thread now; a test proves a render by
@@ -114,7 +112,7 @@ mod tests {
     }
 
     #[test]
-    fn render_solid_to_ghost_keeps_world_and_bad_name_errs() {
+    fn render_flat_to_night_keeps_world_and_bad_name_errs() {
         let d = deck();
         let mut live = crate::live::open(&d, &opts(), (64, 36), &mut Vec::new()).unwrap();
         let out = Path::new("target").join("shinra").join(&d.src().name);
@@ -123,13 +121,13 @@ mod tests {
         live.vm.frame(0).unwrap();
         let before = rows(&live);
         let first = render_now(&live);
-        assert_eq!(live.vm.module(Slot::Render).unwrap().name, "solid");
+        assert_eq!(live.vm.module(Slot::Render).unwrap().name, "flat");
 
         assert!(swap(&mut live, d.src(), &out, "render", "nope", (64, 36)).is_err());
-        assert_eq!(live.vm.module(Slot::Render).unwrap().name, "solid");
+        assert_eq!(live.vm.module(Slot::Render).unwrap().name, "flat");
 
-        swap(&mut live, d.src(), &out, "render", "ghost", (64, 36)).unwrap();
-        assert_eq!(live.vm.module(Slot::Render).unwrap().name, "ghost");
+        swap(&mut live, d.src(), &out, "render", "night", (64, 36)).unwrap();
+        assert_eq!(live.vm.module(Slot::Render).unwrap().name, "night");
         assert_eq!(rows(&live), before);
         live.vm.record_only().unwrap();
         assert_ne!(render_now(&live), first);

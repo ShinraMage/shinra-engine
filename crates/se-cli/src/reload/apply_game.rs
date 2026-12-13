@@ -7,11 +7,9 @@ use crate::run::Options;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// game2 copied to a temp dir, so editing it never touches the examples.
+/// The game2 fixture copied to a temp dir, so editing it never touches it.
 pub(super) fn copy_game2(tag: &str) -> PathBuf {
-    let root = std::env::var("SHINRA_EXAMPLES")
-        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../shinra-examples").into());
-    let from = Path::new(&root).join("game2");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/game2");
     let to = std::env::temp_dir().join(format!("se-apply-{}", std::process::id())).join(tag);
     let _ = fs::remove_dir_all(&to);
     let mut stack = vec![(from, to.clone())];

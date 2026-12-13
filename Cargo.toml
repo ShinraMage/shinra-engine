@@ -8,10 +8,11 @@ members = [
     "crates/se",
     "crates/se-tui",
     "crates/se-cli",
+    "crates/se-play",
 ]
 
 [workspace.package]
-version = "0.30.2"
+version = "0.31.0"
 edition = "2021"
 
 [workspace.dependencies]
@@ -21,6 +22,7 @@ se-gpu   = { path = "crates/se-gpu" }
 se-macro = { path = "crates/se-macro" }
 se       = { path = "crates/se" }
 se-tui   = { path = "crates/se-tui" }
+se-play  = { path = "crates/se-play" }
 
 anyhow     = "1"
 wit-parser = "0.221"

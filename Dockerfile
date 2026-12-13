@@ -31,8 +31,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 FROM base AS test
-# Tests that load a real game read it from the examples, a sibling checkout.
-RUN git clone --depth 1 https://github.com/shinra-engine/shinra-examples.git /app/shinra-examples
 WORKDIR /app/shinra-engine
 COPY . .
 RUN SHINRA_ENGINE=/app/shinra-engine bash scripts/ci.sh

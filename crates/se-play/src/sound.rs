@@ -1,11 +1,5 @@
 //! Where `Vm::take_sound()`'s channel ends: resolve the sample bytes from the
-//! asset blob the sound named, then hand them to whichever `AudioSink` the
-//! host chose.
-//!
-//! No audio crate exists yet (verified: no rodio/cpal/kira in Cargo.lock, and
-//! this WSL2 host's `/dev/snd` has only `timer`) -- see story-66's Open
-//! Decision. `HeadlessSink` below is the only sink until a real device one
-//! lands; it keeps `shinra run`/`shinra shot` deterministic in the meantime.
+//! asset blob the sound named, then hand them to the platform's [`AudioSink`].
 
 use se_vm::sound::SoundEvent;
 use se_vm::Vm;

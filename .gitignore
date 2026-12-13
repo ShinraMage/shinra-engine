@@ -7,6 +7,8 @@ target/
 # `shinra build` writes the contract and every module here.
 target/shinra/
 *.png
+# The test fixtures are part of the source.
+!crates/se-cli/tests/fixtures/**/*.png
 .tmp/
 /.browser/
 *.swp

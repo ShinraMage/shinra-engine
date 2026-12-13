@@ -39,6 +39,18 @@ pub const RIGHT: u32 = 1 << 29;
 pub const UP: u32 = 1 << 30;
 pub const DOWN: u32 = 1 << 31;
 
+/// Values of `input.gesture`: what a finger just drew. Zero is nothing.
+pub const GESTURE_NONE: u32 = 0;
+pub const GESTURE_TAP: u32 = 1;
+pub const GESTURE_LEFT: u32 = 2;
+pub const GESTURE_RIGHT: u32 = 3;
+pub const GESTURE_UP: u32 = 4;
+pub const GESTURE_DOWN: u32 = 5;
+pub const GESTURE_V: u32 = 6;
+pub const GESTURE_CARET: u32 = 7;
+pub const GESTURE_ZIGZAG: u32 = 8;
+pub const GESTURE_CIRCLE: u32 = 9;
+
 /// What the host writes into the `input` control var each frame.
 ///
 /// Laid out to match `interface control`'s `input` record: three masks, then
@@ -55,18 +67,24 @@ pub struct Keys {
     pub released: u32,
     pub mouse: [f32; 2],
     pub mouse_down: u32,
+    /// A `GESTURE_*`, on the one tick after the stroke ended.
+    pub gesture: u32,
+    pub gesture_at: [f32; 2],
 }
 
 impl Keys {
-    /// The 24 bytes the record occupies, in its own order.
-    pub fn to_bytes(self) -> [u8; 24] {
-        let mut b = [0u8; 24];
+    /// The 36 bytes the record occupies, in its own order.
+    pub fn to_bytes(self) -> [u8; 36] {
+        let mut b = [0u8; 36];
         b[0..4].copy_from_slice(&self.down.to_le_bytes());
         b[4..8].copy_from_slice(&self.pressed.to_le_bytes());
         b[8..12].copy_from_slice(&self.released.to_le_bytes());
         b[12..16].copy_from_slice(&self.mouse[0].to_le_bytes());
         b[16..20].copy_from_slice(&self.mouse[1].to_le_bytes());
         b[20..24].copy_from_slice(&self.mouse_down.to_le_bytes());
+        b[24..28].copy_from_slice(&self.gesture.to_le_bytes());
+        b[28..32].copy_from_slice(&self.gesture_at[0].to_le_bytes());
+        b[32..36].copy_from_slice(&self.gesture_at[1].to_le_bytes());
         b
     }
 
@@ -79,6 +97,8 @@ impl Keys {
             released: was & !held,
             mouse,
             mouse_down: mouse_down as u32,
+            gesture: GESTURE_NONE,
+            gesture_at: [0.0; 2],
         }
     }
 
@@ -92,15 +112,18 @@ impl Keys {
 
 /// The record's field names and offsets, as this engine writes them. Checked
 /// against the contract at load, like every other handle.
-pub const FIELDS: [(&str, u32); 6] = [
+pub const FIELDS: [(&str, u32); 9] = [
     ("down", 0),
     ("pressed", 4),
     ("released", 8),
     ("mouse_x", 12),
     ("mouse_y", 16),
     ("mouse_down", 20),
+    ("gesture", 24),
+    ("gesture_x", 28),
+    ("gesture_y", 32),
 ];
-pub const BYTES: u32 = 24;
+pub const BYTES: u32 = 36;
 
 /// Gamepad button bits, for `Pad::down`/`pressed`/`released`.
 ///

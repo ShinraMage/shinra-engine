@@ -14,10 +14,11 @@
 //! runs one frame first and then builds the pipeline for the column the module
 //! chose to draw, rather than deciding for it.
 
-use crate::audio::{self, HeadlessSink};
+use se_play::sound::{self as audio, HeadlessSink};
 use crate::build;
 use crate::discover::GameSrc;
-use crate::pad::{PadSource, ScriptedPad};
+use se_play::pad::PadSource;
+use crate::run::open_pad;
 use crate::touch::ScriptedTouch;
 use crate::Args;
 use anyhow::{bail, Context, Result};
@@ -50,7 +51,7 @@ pub fn run(a: &Args, src: &GameSrc, out: &Path) -> Result<()> {
         eprintln!("  stages: {}", names.join(", "));
     }
 
-    let mut pad_source = a.pad.as_deref().map(ScriptedPad::open).transpose()?;
+    let mut pad_source = a.pad.as_deref().map(open_pad).transpose()?;
     let mut touch_source = a
         .touch
         .as_deref()
@@ -96,7 +97,7 @@ pub fn run(a: &Args, src: &GameSrc, out: &Path) -> Result<()> {
     }
     let end = start + a.frames.max(1);
     let mut pixels = Vec::new();
-    // No real audio device exists to target yet; see audio.rs.
+    // No real audio device exists to target yet; see se-play/src/sound.rs.
     let mut audio_sink = HeadlessSink::default();
     for f in start..end {
         if let Some(ps) = pad_source.as_mut() {

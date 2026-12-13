@@ -1,0 +1,47 @@
+// game2's contract: a 2D side-scroller, and nothing in it is 3D.
+//
+// There is no transform. A flat game needs a position and a size, and the
+// orthographic camera is a control var like any other — the engine has no
+// camera concept of its own.
+package shinra:game2@0.1.0;
+
+interface components {
+  use shinra:engine/types.{vec2, vec4};
+
+  /// One drawable rectangle, and the instance input of the only draw. `pos` is
+  /// the centre rather than a corner, so collision is a centre-distance test
+  /// against `size * 0.5` with no origin convention to get wrong.
+  record sprite { pos: vec2, size: vec2, tint: vec4, uv: vec4 }
+
+  /// Vertical state of anything that falls. Only the runner has one; every
+  /// other row carries it unused, which is what a pool costs and why it is
+  /// cheaper than it sounds — `body` is 12 bytes.
+  record body { vel: vec2, on-ground: u32 }
+
+  /// A cactus. `live` is how an obstacle is recycled rather than despawned:
+  /// nothing spawns, so the roster stays fixed and a parked hazard waits with
+  /// `live == 0` until control hands it back out.
+  record hazard { speed: f32, width: f32, height: f32, live: u32 }
+}
+
+/// One pool: every row is a sprite, and some of them are also a body or a
+/// hazard. `render/flat.rs` draws the whole thing in one instanced call, which
+/// is exactly why they share a length.
+interface pools {
+  use components.{sprite, body, hazard};
+
+  record sprites { s: sprite, b: body, h: hazard }
+}
+
+interface control {
+  /// The visible box, as half-extents around a centre. `half` names are safe
+  /// where `filter` and `target` are WGSL reserved words.
+  record view { half-w: f32, half-h: f32, cx: f32, cy: f32 }
+
+  /// The run in progress. It lives here rather than in a `static` inside the
+  /// control module because swapping a module drops every `static` in it, and
+  /// a game-over that forgets itself on reload is the bug this rule prevents.
+  record run { alive: u32, score: u32, speed: f32, spawn-t: f32 }
+
+}
+

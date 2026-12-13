@@ -1,0 +1,13 @@
+[package]
+name = "se-play"
+version.workspace = true
+edition.workspace = true
+
+# What every player needs whatever it runs on: no terminal, no browser, no
+# device and no files. A platform feeds it raw input and makes the noise.
+[dependencies]
+se-vm.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+se-contract.workspace = true

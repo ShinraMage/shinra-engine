@@ -4,19 +4,7 @@
 //! is what stops a future "optimization" from coupling them.
 
 use super::*;
-
-/// A press is seen by one tick: not repeated when a draw runs several, not
-/// lost when a draw runs none.
-#[test]
-fn a_key_edge_reaches_exactly_one_tick() {
-    let press = Keys { down: 1, pressed: 1, ..Default::default() };
-    assert_eq!(spent(press), Keys { down: 1, ..Default::default() });
-
-    // No tick this draw; the key is let go before the next one.
-    let release = Keys { released: 1, ..Default::default() };
-    let next = carry_edges(press, release);
-    assert_eq!((next.down, next.pressed, next.released), (0, 1, 1));
-}
+use se_play::step::advance_steps;
 
 /// Drives `advance_steps` over a fixed `dt` sequence and records the
 /// `Clock` each simulated step would see, exactly as `run`'s loop does: a
@@ -223,6 +211,7 @@ fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(cam.fov, 0.0, 0.0, 1.0
 /// reasoning about it.
 mod threaded_render {
     use super::*;
+    use se_play::step::advance_steps;
     use crate::render_worker::RenderWorker;
     use se_gpu::command::{Command, BEGIN_PASS, DRAW_INSTANCED, END_PASS};
     use se_gpu::Gpu;

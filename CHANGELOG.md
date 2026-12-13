@@ -1,8 +1,16 @@
 # Changelog
 
 
-## Unreleased
+## [0.31.0] — 2026-12-13
 
+- Engine tests no longer read `shinra-examples`: they run on fixture games in
+  `crates/se-cli/tests/fixtures/`, so a release does not depend on another
+  repository.
+- Touch first: `input` gained `gesture`, `gesture-x` and `gesture-y`, a
+  finger's finished stroke (tap, four swipes, `V`, caret, zigzag, circle). A tap
+  is also space and enter, a swipe also that arrow. Modules must be rebuilt.
+- New crate `se-play`, shared by every player: fixed steps and key edges, the
+  stroke recogniser, the gamepad layout and script, the sound sink and the deck.
 - The engine is the replaceable core, not a finished player. The browser player
   (`se-web`, its page and `scripts/{web,web-pkg,site}.sh`) moved to
   `shinra-examples/web/`; a release no longer carries a `web/` directory. CI

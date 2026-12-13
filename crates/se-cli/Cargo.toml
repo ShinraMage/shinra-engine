@@ -12,6 +12,7 @@ se-contract.workspace = true
 se-gpu.workspace = true
 se-vm.workspace = true
 se-tui.workspace = true
+se-play.workspace = true
 ratatui.workspace = true
 anyhow.workspace = true
 wgpu.workspace = true

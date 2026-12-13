@@ -21,23 +21,20 @@ if ! has_target; then
     }
 fi
 
-# Where the example games are. The engine tests that load a real game read it from
-# SHINRA_EXAMPLES, so it is set before they run, not after.
-# Absolute: cargo runs each test from its crate directory, not from here.
-EXAMPLES=$(cd "${EXAMPLES:-../shinra-examples}" && pwd)
-export SHINRA_EXAMPLES="$EXAMPLES"
-
 cargo build -p se-cli
-# Browser players are built on these two elsewhere: they must keep compiling
-# for the web. se-gpu brings se-vm with it.
-cargo build -p se-gpu --target "$TARGET"
+# Browser players are built on these elsewhere: they must keep compiling for
+# the web. se-gpu and se-play bring se-vm with them.
+cargo build -p se-gpu -p se-play --target "$TARGET"
 # Explicit list, not --workspace: legacy crates (se-host, se-render, most of
 # se-abi) must not be able to fail CI.
-cargo test -p se-contract -p se-macro -p se -p se-vm -p se-gpu -p se-cli -p se-tui
+cargo test -p se-contract -p se-macro -p se -p se-vm -p se-gpu -p se-play -p se-cli -p se-tui
 
 echo "ci: engine ok"
 
-# --- examples -------------------------------------------------------------
+# --- end to end ---------------------------------------------------------------
+# The engine's own fixture games, built and drawn by the real binary. No other
+# repository is involved: games test themselves against the engine, not it
+# against them.
 W=160 H=90
 HEADER=$(printf 'P6\n%d %d\n255\n' "$W" "$H")
 HLEN=${#HEADER}
@@ -67,14 +64,10 @@ validate_ppm() {
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-for dir in "$EXAMPLES"/game*/; do
+for dir in crates/se-cli/tests/fixtures/*/; do
     dir=${dir%/}
     g=$(basename "$dir")
-    if [ ! -f "$dir/contract.wit" ]; then
-        echo "ci: skip $g (no contract.wit)" >&2
-        continue
-    fi
-    echo "ci: example $g" >&2
+    echo "ci: fixture $g" >&2
     target/debug/shinra build "$dir"
     target/debug/shinra shot "$dir" -n 3 --size "${W}x${H}" > "$tmp/$g.ppm"
     validate_ppm "$tmp/$g.ppm"

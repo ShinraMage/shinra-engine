@@ -9,22 +9,23 @@
 //! game is running the keyboard is its own — `m` is whatever that game decided
 //! `m` means — and the host keeps only the keys that leave or switch a run.
 
-use crate::audio::{self, HeadlessSink};
+use se_play::sound::{self as audio, HeadlessSink};
 use crate::deck::Deck;
 use crate::live::open;
 use crate::inspect::{hierarchy, inspect, project_tree, Target};
-use crate::pad::{PadSource, ScriptedPad};
+use se_play::pad::{PadSource, ScriptedPad};
 use crate::reload::{Outcome, Reloader, Selection};
 use crate::render_worker::RenderReply;
 use crate::report;
 use crate::savefile;
 use crate::touch::{keys_of, Touch};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal as RTerminal;
 use se_gpu::command;
 use se_tui::{Areas, Ide, Mode, Pixels, TextArtMode, Terminal};
-use se_vm::input::Keys;
+use se_play::step::Stepper;
+use se_vm::input::Pad;
 use se_vm::memory::Slot;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -63,15 +64,10 @@ fn viewport_guess(cols: u16, rows: u16) -> (u16, u16) {
     (w, h)
 }
 
-/// How many fixed steps real time `dt` buys against the carried-over
-/// remainder `acc`, and the remainder left after taking them. Capped at 4 so
-/// a stall never makes the game try to catch up all at once. Pulled out of
-/// the loop so it can be driven by a synthetic `dt` sequence in a test,
-/// independent of the render-skip decision below.
-fn advance_steps(acc: f32, dt: f32) -> (u32, f32) {
-    let acc = acc + dt.min(0.25);
-    let steps = ((acc / se_vm::clock::STEP) as u32).min(4);
-    (steps, acc - steps as f32 * se_vm::clock::STEP)
+/// A scripted gamepad from its file.
+pub fn open_pad(path: &Path) -> Result<ScriptedPad> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    ScriptedPad::from_script(&text)
 }
 
 /// Whether there is enough time left before `TARGET` to pay for a render
@@ -86,18 +82,6 @@ fn should_skip_render(remaining: Option<Duration>, last_cost: Duration) -> bool 
     remaining.is_some_and(|r| r < last_cost)
 }
 
-/// The keys the next tick should see: `now`, plus any press or release from
-/// draws that ran no tick. Without the carry an edge would be lost there.
-fn carry_edges(pending: Keys, now: Keys) -> Keys {
-    Keys { pressed: now.pressed | pending.pressed, released: now.released | pending.released, ..now }
-}
-
-/// `keys` once a tick has seen them: held state stays, edges are spent, so a
-/// draw that runs several ticks does not deliver one press several times.
-fn spent(keys: Keys) -> Keys {
-    Keys { pressed: 0, released: 0, ..keys }
-}
-
 pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
     let mut term = Terminal::enter()?;
     let mut rt = RTerminal::new(CrosstermBackend::new(std::io::stdout()))?;
@@ -107,7 +91,7 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
     let mut cells = viewport_guess(size.width, size.height);
     let mut screen = framebuffer_for(cells.0, cells.1, ide.art);
 
-    let mut pad_source = opt.pad.as_deref().map(ScriptedPad::open).transpose()?;
+    let mut pad_source = opt.pad.as_deref().map(open_pad).transpose()?;
     let mut touch = Touch::new();
 
     let mut log = Vec::new();
@@ -126,8 +110,8 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
     // A different game is a different tree: it gets a new one.
     let mut reloader: Option<Reloader> = None;
     let mut index = 0u64;
-    // Real time not yet spent on simulation steps.
-    let mut acc = 0f32;
+    // Fixed steps, and input no step has seen yet.
+    let mut stepper = Stepper::default();
     let mut areas = Areas::default();
     let mut row_map: Vec<Option<Target>> = Vec::new();
     let mut project_ids: Vec<Option<(String, String)>> = Vec::new();
@@ -136,9 +120,7 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
     let mut picture: Vec<u8> = Vec::new();
     // Size `picture` matches, lagging `screen` till a reply arrives for it.
     let mut shown = (0u32, 0u32);
-    // Key edges no tick has seen yet; see `carry_edges`.
-    let mut pending = Keys::default();
-    // No real audio device exists to target yet; see audio.rs.
+    // No real audio device exists to target yet; see se-play/src/sound.rs.
     let mut audio_sink = HeadlessSink::default();
 
     loop {
@@ -167,7 +149,7 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
             match savefile::load(&mut live.vm, deck.src().name.as_str()) {
                 Ok((f, m)) => {
                     index = f;
-                    acc = 0.0;
+                    stepper.reset();
                     ide.note(m);
                 }
                 Err(e) => ide.note(format!("load failed: {e:#}")),
@@ -183,8 +165,7 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
         {
             reloader = None;
             index = 0;
-            acc = 0.0;
-            pending = Keys::default();
+            stepper.reset();
         }
 
         // Match the framebuffer to the panel that was actually drawn, and to
@@ -209,7 +190,7 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
 
         // The keyboard is a control var: written before the tick, read by the
         // game at an address the contract fixed, with no host call.
-        let keys = carry_edges(pending, keys_of(&term, &mut touch, term.play, &areas));
+        let keys = keys_of(&term, &mut touch, term.play, &areas);
         live.vm.set_input(keys)?;
 
         if opt.watch && polled.elapsed() >= WATCH {
@@ -230,11 +211,14 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
         // Play advances by whole fixed steps from real time (0..4 per drawn
         // frame), so the simulation rate never depends on the draw time.
         let stepped = if ide.mode.is_play() {
-            let (steps, new_acc) = advance_steps(acc, dt);
-            acc = new_acc;
-            pending = if steps == 0 { keys } else { Keys::default() };
+            let draw = stepper.draw(dt, keys, Pad::default());
+            let steps = draw.steps;
             let mut r = Ok((0, 0));
-            for _ in 0..steps {
+            for i in 0..steps {
+                if let Err(e) = live.vm.set_input(draw.keys(i)) {
+                    r = Err(e);
+                    break;
+                }
                 if let Some(ps) = pad_source.as_mut() {
                     if let Err(e) = live.vm.set_pad(ps.poll(index as u32)) {
                         r = Err(e);
@@ -242,9 +226,6 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
                     }
                 }
                 r = live.vm.frame(index as u32);
-                if let Err(e) = live.vm.set_input(spent(keys)) {
-                    r = Err(e);
-                }
                 if r.is_err() {
                     break;
                 }
@@ -262,10 +243,15 @@ pub fn run(mut deck: Deck, opt: Options) -> Result<()> {
                 }
                 index += 1;
             }
-            if steps == 0 { live.vm.record_only() } else { r }
+            if steps == 0 {
+                live.vm.set_input(draw.keys(0))?;
+                live.vm.record_only()
+            } else {
+                r
+            }
         } else {
             // A key pressed in the editor is not owed to the game.
-            pending = Keys::default();
+            stepper.reset();
             live.vm.record_only()
         };
         for o in live.vm.take_overruns() {

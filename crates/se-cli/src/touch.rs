@@ -1,11 +1,12 @@
 //! Turns the terminal's raw pointer into the viewport-local, Play-mode-gated
 //! form `Keys.mouse` / `Keys.mouse_down` need, and assembles the rest of the
 //! frame's `Keys` alongside it. No contract or se-vm change: the existing
-//! 24-byte `input` record is used exactly as declared.
+//! 36-byte `input` record is used exactly as declared.
 
 use anyhow::{bail, Context, Result};
 use crossterm::event::{MouseButton, MouseEventKind};
 use ratatui::layout::Rect;
+use se_play::touch::Finger;
 use se_tui::touch::Pointer;
 use se_tui::{Areas, Panel, Terminal};
 use se_vm::input::Keys;
@@ -38,11 +39,24 @@ pub struct Touch {
     pos: (f32, f32),
     was_held: bool,
     started_inside: bool,
+    finger: Finger,
 }
 
 impl Touch {
     pub fn new() -> Touch {
         Touch::default()
+    }
+
+    /// Fold this frame's finger into `keys`: what `update` said, and any
+    /// stroke it just finished. The viewport is read as 8:5.
+    pub fn draw(&mut self, mouse: [f32; 2], mouse_down: u32, keys: &mut Keys) {
+        const WIDE: f32 = 1.6;
+        keys.mouse = mouse;
+        keys.mouse_down = mouse_down;
+        if mouse_down != 0 {
+            self.finger.point([mouse[0] * WIDE, mouse[1]]);
+        }
+        self.finger.update(mouse_down != 0, |p| [p[0] / WIDE, p[1]], keys);
     }
 
     /// Recompute from this frame's pointer state. `play` is whether Play
@@ -94,13 +108,14 @@ pub fn keys_of(t: &Terminal, touch: &mut Touch, play: bool, areas: &Areas) -> Ke
         m
     };
     let (mouse, mouse_down) = touch.update(play, areas, &t.pointer);
-    Keys {
+    let mut keys = Keys {
         down: fold(&|c| t.input.is_down(c)),
         pressed: fold(&|c| t.input.just_pressed(c)),
         released: fold(&|c| t.input.just_released(c)),
-        mouse,
-        mouse_down,
-    }
+        ..Default::default()
+    };
+    touch.draw(mouse, mouse_down, &mut keys);
+    keys
 }
 
 /// A synthetic one-panel `Areas`: the whole frame is the viewport, with the
@@ -147,8 +162,8 @@ impl ScriptedTouch {
 
     /// Feeds this frame's scripted event (if any) into the pointer, then runs
     /// the same `Touch::update` a live terminal does, always in Play mode —
-    /// headless has no IDE to steal clicks for. Keyboard bits stay zero: a
-    /// scripted touch file drives only the pointer. Once the script runs out,
+    /// headless has no IDE to steal clicks for. No keyboard: a scripted touch
+    /// file drives only the finger. Once the script runs out,
     /// the last line repeats, same rule [`crate::pad::ScriptedPad`] uses.
     pub fn poll(&mut self, frame: u32) -> Keys {
         let ev = self
@@ -161,7 +176,9 @@ impl ScriptedTouch {
             self.pointer.feed(kind, col, row);
         }
         let (mouse, mouse_down) = self.touch.update(true, &self.areas, &self.pointer);
-        Keys { down: 0, pressed: 0, released: 0, mouse, mouse_down }
+        let mut keys = Keys::default();
+        self.touch.draw(mouse, mouse_down, &mut keys);
+        keys
     }
 }
 

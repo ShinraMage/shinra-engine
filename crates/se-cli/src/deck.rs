@@ -9,17 +9,29 @@
 
 use crate::discover::GameSrc;
 use anyhow::{bail, Context, Result};
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
 
-pub struct Deck {
-    pub games: Vec<GameSrc>,
-    pub current: usize,
+/// The source trees to swipe between; which is current is `se-play`'s.
+pub struct Deck(se_play::deck::Deck<GameSrc>);
+
+impl Deref for Deck {
+    type Target = se_play::deck::Deck<GameSrc>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Deck {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
 }
 
 impl Deck {
     pub fn open(root: &Path) -> Result<Deck> {
         if root.join("contract.wit").is_file() {
-            return Ok(Deck { games: vec![GameSrc::open(root)?], current: 0 });
+            return Ok(Deck(se_play::deck::Deck::new(vec![GameSrc::open(root)?])));
         }
         let mut dirs: Vec<_> = std::fs::read_dir(root)
             .with_context(|| format!("read {}", root.display()))?
@@ -35,7 +47,7 @@ impl Deck {
             )
         }
         let games = dirs.iter().map(|d| GameSrc::open(d)).collect::<Result<Vec<_>>>()?;
-        Ok(Deck { games, current: 0 })
+        Ok(Deck(se_play::deck::Deck::new(games)))
     }
 
     pub fn names(&self) -> Vec<String> {
@@ -43,17 +55,6 @@ impl Deck {
     }
 
     pub fn src(&self) -> &GameSrc {
-        &self.games[self.current]
-    }
-
-    /// Move by `delta`, wrapping. False when there is nowhere to go, so the
-    /// caller can leave the current game standing rather than rebuild it.
-    pub fn step(&mut self, delta: i32) -> bool {
-        if self.games.len() < 2 || delta == 0 {
-            return false;
-        }
-        let n = self.games.len() as i32;
-        self.current = (((self.current as i32 + delta) % n + n) % n) as usize;
-        true
+        self.0.get()
     }
 }
