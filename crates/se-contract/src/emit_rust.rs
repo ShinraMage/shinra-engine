@@ -138,6 +138,8 @@ fn emit_render(out: &mut String, c: &Contract) {
          \x20   pub const END_PASS: u32 = 3;\n\
          \x20   /// No mesh / no texture / no column.\n\
          \x20   pub const NONE: u32 = u32::MAX;\n\
+         \x20   /// The `texture` of the host's first live picture; a plugin fills it.\n\
+         \x20   pub const HOST_TEXTURE: u32 = 0xFFFF_0000;\n\
          \x20   pub const BLANK: Command = Command {\n\
          \x20       kind: BEGIN_PASS,\n\
          \x20       column: NONE,\n\

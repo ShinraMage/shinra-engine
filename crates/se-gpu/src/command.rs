@@ -18,6 +18,11 @@ pub const DRAW_FULLSCREEN: u32 = 2;
 pub const END_PASS: u32 = 3;
 /// No mesh / no texture / no column.
 pub const NONE: u32 = u32::MAX;
+/// `texture` ids from here up are not assets but pictures the host replaces
+/// while the game runs (`Gpu::set_host_texture`): slot `n` is `HOST_TEXTURE + n`.
+pub const HOST_TEXTURE: u32 = 0xFFFF_0000;
+/// How many such slots there are.
+pub const HOST_TEXTURES: u32 = 16;
 /// `BEGIN_PASS.render_flags` bit 0: attach a `Depth32Float` buffer to this
 /// pass, cleared to 1.0, compare `Less`, write on for instanced draws.
 pub const FLAG_DEPTH: u32 = 1;

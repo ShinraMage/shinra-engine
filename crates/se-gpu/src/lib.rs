@@ -48,6 +48,7 @@ pub struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub adapter_name: String,
+    handle: wgpu::Adapter,
     /// Which graphics API wgpu is really driving; `BrowserWebGpu` on the web.
     pub backend: wgpu::Backend,
     target: Target,
@@ -70,6 +71,8 @@ pub struct Gpu {
     uniform: wgpu::Buffer,
     instances: wgpu::Buffer,
     resources: Vec<Option<Loaded>>,
+    /// The live pictures, by slot: texture, view and size.
+    host: Vec<Option<(wgpu::Texture, resources::GpuTexture, [u32; 2])>>,
     sampler: wgpu::Sampler,
     /// 1x1 white, bound when a draw names no texture.
     white: wgpu::TextureView,
@@ -138,6 +141,49 @@ impl Gpu {
             self.resources.resize_with(id + 1, || None);
         }
         self.resources[id] = Some(loaded);
+    }
+
+    /// Replace the live picture in `slot`, `width * height` RGBA8 pixels, rows
+    /// tightly packed. Draws name it with `command::HOST_TEXTURE + slot`. The
+    /// texture is written in place while the size stays the same.
+    pub fn set_host_texture(&mut self, slot: u32, width: u32, height: u32, rgba: &[u8]) -> Result<()> {
+        anyhow::ensure!(slot < command::HOST_TEXTURES, "no host texture slot {slot}");
+        anyhow::ensure!(
+            width > 0 && height > 0 && rgba.len() == width as usize * height as usize * 4,
+            "a {width}x{height} picture is not {} bytes",
+            rgba.len()
+        );
+        let slot = slot as usize;
+        if slot >= self.host.len() {
+            self.host.resize_with(slot + 1, || None);
+        }
+        if !matches!(&self.host[slot], Some((_, _, size)) if *size == [width, height]) {
+            let (texture, view) = Self::make_texture(
+                &self.device,
+                width,
+                height,
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            );
+            self.host[slot] = Some((texture, resources::GpuTexture { view }, [width, height]));
+        }
+        if let Some((texture, _, _)) = &self.host[slot] {
+            self.queue.write_texture(
+                texture.as_image_copy(),
+                rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width * 4),
+                    rows_per_image: Some(height),
+                },
+                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            );
+        }
+        Ok(())
+    }
+
+    /// The adapter itself, for asking what a surface accepts.
+    pub fn adapter_handle(&self) -> &wgpu::Adapter {
+        &self.handle
     }
 
     pub fn adapter(&self) -> &str {

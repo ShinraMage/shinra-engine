@@ -5,7 +5,7 @@
 //! WebGPU call it names, and to hand the GPU the column bytes exactly as the
 //! stage left them.
 
-use crate::command::{Command, DRAW_FULLSCREEN, DRAW_INSTANCED, FLAG_PREV, NONE};
+use crate::command::{Command, DRAW_FULLSCREEN, DRAW_INSTANCED, FLAG_PREV, HOST_TEXTURE, HOST_TEXTURES, NONE};
 use crate::pass::{self, group_passes};
 use crate::resources::Loaded;
 use crate::{Gpu, INSTANCE_BYTES, UNIFORM_BYTES, UNIFORM_SLOTS};
@@ -304,7 +304,8 @@ impl Gpu {
                 kind(d.mesh)
             )
         }
-        if d.texture != NONE && kind(d.texture) != "texture" {
+        // A live picture is the host's, not an asset.
+        if d.texture != NONE && host_slot(d.texture).is_none() && kind(d.texture) != "texture" {
             bail!(
                 "draw names asset {} as a texture but it is {}",
                 d.texture,
@@ -353,6 +354,12 @@ impl Gpu {
                 )
             })?;
             &views[*gi]
+        } else if let Some(slot) = host_slot(d.texture) {
+            // White until the first picture arrives.
+            match self.host.get(slot) {
+                Some(Some((_, t, _))) => &t.view,
+                _ => &self.white,
+            }
         } else {
             match self.resources.get(d.texture as usize) {
                 Some(Some(Loaded::Texture(t))) if d.texture != NONE => &t.view,
@@ -382,4 +389,10 @@ impl Gpu {
             ],
         }))
     }
+}
+
+/// The live-picture slot a draw's `texture` names, if it names one.
+fn host_slot(texture: u32) -> Option<usize> {
+    let slot = texture.checked_sub(HOST_TEXTURE)?;
+    (slot < HOST_TEXTURES).then_some(slot as usize)
 }

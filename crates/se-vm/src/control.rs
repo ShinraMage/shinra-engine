@@ -81,6 +81,16 @@ impl Vm {
         self.write(at, &pad.to_bytes())
     }
 
+    /// Write a control var the engine knows nothing about: a plugin's. `bytes`
+    /// is the whole record and `fields` where the plugin expects each name in
+    /// it. Like the pad, a contract that declares no `name` is left alone.
+    pub fn set_control(&mut self, name: &str, bytes: &[u8], fields: &[(&str, u32)]) -> Result<()> {
+        let Some(at) = check_control(&self.meta, name, bytes.len() as u32, fields)? else {
+            return Ok(());
+        };
+        self.write(at, bytes)
+    }
+
     /// Write `control.clock`. Time is the host's: `run_frame` calls this before
     /// every tick, so no game ever keeps its own. Checked like `set_input`.
     pub fn set_clock(&mut self, c: clock::Clock) -> Result<()> {

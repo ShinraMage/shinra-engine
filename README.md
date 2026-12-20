@@ -234,6 +234,28 @@ se::asset!("bunny/model.obj");
 A draw carries a column *index*, not a pointer or a copy: the instance buffer
 the host uploads is the column's own bytes at its own stride.
 
+## Plugins
+
+The engine knows games, not devices. Anything only some games need (XR, NFC) is
+a plugin, as in Unity or Unreal, and lives outside the engine: it is written,
+built and released without releasing the engine. A plugin is a directory with
+
+- `plugin.wit`, the control vars it adds, and
+- a host crate that fills them in, compiled into the app that runs the game.
+
+A project keeps them in `plugins/` at or above its games. A game turns one on in
+its `contract.wit` by using from it, and pays nothing for the ones it does not:
+
+```wit
+interface control {
+  use shinra:xr/control.{face};
+}
+```
+
+The core offers a host crate two things: `Vm::set_control`, to write a record
+the engine has never heard of, and `Gpu::set_host_texture`, a picture that
+changes while the game runs (`render::HOST_TEXTURE + slot`).
+
 ## Crates
 
 | Crate | Role |

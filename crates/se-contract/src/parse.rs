@@ -133,6 +133,8 @@ fn resolve_member(resolve: &Resolve, t: &Type) -> Result<String> {
         .context("a pool member has no name")
 }
 
+mod plugins;
+
 /// The package every contract builds on, pushed before the game's own so a
 /// game can `use shinra:engine/types`.
 const ENGINE_WIT: &str = include_str!("engine.wit");
@@ -142,6 +144,7 @@ pub fn parse(path: &Path) -> Result<Contract> {
     let engine = resolve
         .push_str("engine.wit", ENGINE_WIT)
         .context("reading the shinra:engine package")?;
+    let plugins = plugins::push(&mut resolve, path)?;
     let (pkg, _) = resolve
         .push_path(path)
         .with_context(|| format!("reading {}", path.display()))?;
@@ -158,9 +161,14 @@ pub fn parse(path: &Path) -> Result<Contract> {
     let mut records = Vec::new();
     let mut pools = Vec::new();
 
-    let from_engine = resolve.packages[engine].interfaces.iter().map(|x| (x, true));
-    let from_game = resolve.packages[pkg].interfaces.iter().map(|x| (x, false));
-    for ((iname, iid), is_engine) in from_engine.chain(from_game) {
+    // The engine first, then the plugins this game asked for, then the game.
+    let mut packages = vec![engine];
+    packages.extend(plugins::used(&resolve, pkg, &plugins)?);
+    packages.push(pkg);
+    let interfaces = packages
+        .iter()
+        .flat_map(|&p| resolve.packages[p].interfaces.iter().map(move |x| (x, p)));
+    for ((iname, iid), from) in interfaces {
         // vec2/vec3/vec4 are primitives to this compiler, not records it emits.
         if iname == "types" {
             continue;
@@ -195,10 +203,16 @@ pub fn parse(path: &Path) -> Result<Contract> {
                     .with_context(|| format!("`{tname}.{}`", f.name))?;
                 fields.push((f.name.clone(), ty));
             }
-            if !is_engine && records.iter().any(|r: &Record| r.iface == *iname && r.name == *tname) {
+            if records.iter().any(|r: &Record| r.iface == *iname && r.name == *tname) {
+                let first = if resolve.interfaces[*iid].package == Some(pkg) {
+                    "`shinra:engine` or a plugin"
+                } else {
+                    "another package"
+                };
                 bail!(
-                    "record `{iname}.{tname}` is declared by `shinra:engine`; a game \
-                     cannot redeclare it"
+                    "record `{iname}.{tname}` is already declared by {first}; \
+                     {} cannot redeclare it",
+                    resolve.packages[from].name
                 );
             }
             records.push(lay_out(tname, iname, &fields));
