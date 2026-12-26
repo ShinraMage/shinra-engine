@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.34.0] — 2026-12-26
+
+- Release tags are plain version numbers, `0.34.0`, no longer `v0.34.0`. The
+  workflows trigger on `[0-9]+.[0-9]+.[0-9]+*`, and a release is any successful
+  run of Test. Earlier tags keep their `v`.
+
 ## [0.33.0] — 2026-12-26
 
 - Plugins (0.32.0, tagged before this release): control vars and host textures
