@@ -16,7 +16,7 @@ use se_vm::input::Keys;
 use se_vm::memory::Slot;
 use se_vm::Vm;
 
-use crate::step::MAX_STEPS;
+use crate::step::{Draw, MAX_STEPS};
 
 struct Screen {
     gpu: Gpu,
@@ -99,7 +99,7 @@ impl Player {
             .and_then(|k| std::str::from_utf8(k).ok())
             .unwrap_or("");
         match se_gpu::resources::decode(kind, payload).with_context(|| name.to_string())? {
-            Some(r) => self.gpu()?.set_resource(id, r),
+            Some(r) => self.gpu_mut()?.set_resource(id, r),
             None => {
                 self.vm.put_blob(id, payload)?;
             }
@@ -119,11 +119,41 @@ impl Player {
     pub fn run(&mut self, mut keys: Keys, ticks: u32) -> Result<()> {
         for _ in 0..Self::ticks(ticks) {
             self.vm.set_input(keys)?;
-            self.tick += 1;
             self.vm.frame(self.tick)?;
+            self.tick += 1;
             keys = crate::step::spent(keys);
         }
         Ok(())
+    }
+
+    /// Run what a [`Stepper`](crate::step::Stepper) says one draw is worth, with
+    /// the keyboard, touch and gamepad it carries; a draw too soon after the last
+    /// for a whole step only records, so the picture still follows the input.
+    /// `after_tick` is called after each tick, for what a platform does between
+    /// them (take the sound the tick asked for).
+    pub fn play(&mut self, draw: Draw, mut after_tick: impl FnMut(&mut Vm) -> Result<()>) -> Result<()> {
+        if draw.steps == 0 {
+            self.vm.set_input(draw.keys(0))?;
+            self.vm.record_only()?;
+        }
+        for i in 0..draw.steps {
+            self.vm.set_input(draw.keys(i))?;
+            self.vm.set_pad(draw.pad(i))?;
+            self.vm.frame(self.tick)?;
+            self.tick += 1;
+            after_tick(&mut self.vm)?;
+        }
+        Ok(())
+    }
+
+    /// The number of the next tick: how many have run.
+    pub fn tick(&self) -> u32 {
+        self.tick
+    }
+
+    /// Say which tick is next, after a platform ran frames of its own.
+    pub fn set_tick(&mut self, tick: u32) {
+        self.tick = tick;
     }
 
     /// Replay the render module's commands and show the picture.
@@ -144,8 +174,13 @@ impl Player {
         &mut self.vm
     }
 
+    /// The device, to read from.
+    pub fn gpu(&self) -> Result<&Gpu> {
+        Ok(&self.screen.as_ref().context("call start first")?.gpu)
+    }
+
     /// The device, for what a plugin gives it (a camera picture).
-    pub fn gpu(&mut self) -> Result<&mut Gpu> {
+    pub fn gpu_mut(&mut self) -> Result<&mut Gpu> {
         Ok(&mut self.screen.as_mut().context("call start first")?.gpu)
     }
 }
@@ -174,6 +209,6 @@ mod tests {
         assert!(e.to_string().contains("no slot `nope`"), "{e}");
         let e = p.present().unwrap_err();
         assert!(e.to_string().contains("call start first"), "{e}");
-        assert!(p.gpu().is_err());
+        assert!(p.gpu().is_err() && p.gpu_mut().is_err());
     }
 }

@@ -13,7 +13,8 @@
   character's cell.
 - `se-play` with the `screen` feature has `player::Player`, the path from a
   loaded game to a picture on a surface, for apps that embed the engine.
-  `step::MAX_STEPS` is public.
+  `step::MAX_STEPS` is public. `Player::play` runs a `Stepper`'s draw with the
+  gamepad and a per-tick hook; ticks are numbered as `shinra run` numbers them.
 
 
 ## [0.31.0] — 2026-12-13
