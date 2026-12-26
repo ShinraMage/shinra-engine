@@ -8,6 +8,14 @@ edition.workspace = true
 [dependencies]
 se-vm.workspace = true
 anyhow.workspace = true
+se-contract = { workspace = true, optional = true }
+se-gpu = { workspace = true, optional = true }
+wgpu = { workspace = true, optional = true }
+
+# `screen` adds `Player`: the whole path from a loaded game to a picture on a
+# surface the platform owns. Off, this crate stays free of any graphics.
+[features]
+screen = ["dep:se-contract", "dep:se-gpu", "dep:wgpu"]
 
 [dev-dependencies]
 se-contract.workspace = true

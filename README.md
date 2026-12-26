@@ -8,7 +8,7 @@ changes along:
 
 | | Module | Is | Swap it and |
 |---|---|---|---|
-| **M** | `asset.wasm` | model — meshes, textures, text | the game is about something else |
+| **M** | `asset.wasm` | model — meshes (`obj`), pictures (`png`), text (`txt`) and any other bytes | the game is about something else |
 | **C** | `game.wasm` | control — input in, control vars out | the rules change |
 | **D** | `data.wasm` | data pipeline — stages over columns | the world behaves differently |
 | **V** | `render.wasm` | graphics pipeline — draw commands | the game looks different (2d, 3d, pixel art) |
@@ -155,6 +155,13 @@ a time. Each module is one `rustc` invocation to `wasm32-unknown-unknown`; no
 `contract.rs` is included at the root, so a module reaches everything through
 `use crate::*`.
 
+An asset's kind is its file's extension. `obj` and `png` go to the GPU; `txt` is
+checked to be UTF-8 when it loads (a bad file names itself) and, like any other
+extension, is published into the arena as a blob for the game to read by the
+asset's id. Text is drawn from a picture: a `png` laid out as a grid of cells in
+character order, with `se::font::cell` finding a character's cell. The engine has
+no font of its own to be wrong about a script.
+
 Assets get their ids by sorted file name, so `bunny.rs` and `teapot.rs` become
 `assets::BUNNY` and `assets::TEAPOT`, and a draw names one by id. Adding or
 removing an asset renumbers the rest, so the game restarts.
@@ -233,6 +240,32 @@ se::asset!("bunny/model.obj");
 
 A draw carries a column *index*, not a pointer or a copy: the instance buffer
 the host uploads is the column's own bytes at its own stride.
+
+## What a module can use: `se`
+
+A module is `no_std`, which leaves it without `sqrt`, `floor` and `sin`, and
+every game used to write its own. The `se` crate it already links has them, as
+plain arithmetic with no state, so each machine gives the same answer:
+
+| | |
+|---|---|
+| `se::math` | `abs min max clamp lerp floor ceil round fract rem_euclid sqrt sin cos atan2` |
+| `se::vec` | `add sub scale dot cross len norm lerp rotate` on `[f32; 3]`, `len2 dist2` on `[f32; 2]` |
+| `se::ease` | `smoothstep in_quad out_quad in_out_cubic out_back` |
+| `se::rng` | a seeded `xorshift32` over a `u32` the game keeps in the arena, so a replay or a save gives the same sequence |
+| `se::color` | `hsl` to RGB, `luma` |
+| `se::font` | the cell of a character in a glyph sheet; `measure` |
+
+Everything is `#[inline]`, so a game pays only for what it calls.
+
+## Embedding: `se_play::player::Player`
+
+`shinra run` loads a game from a directory into a window. An app that carries
+the engine (a phone app, a web page) has neither, but needs the same steps. With
+the `screen` feature, `se-play` has them once: `Player::new` the world,
+`load` each module, `start` on the platform's surface, `asset` each asset,
+then `run(keys, ticks)` and `present()` each frame. A plugin reaches the world
+and the device through `vm()` and `gpu()`.
 
 ## Plugins
 

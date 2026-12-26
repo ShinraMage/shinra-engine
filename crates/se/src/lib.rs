@@ -20,8 +20,20 @@
 //!
 //! A module that needs none of those needs no ABI crate either, which is why
 //! this one is four lines of code and a page of explanation.
+//!
+//! It also carries the small standard library a `no_std` module is missing:
+//! [`math`] (`sqrt`, `floor`, `sin`, `cos`, `atan2`), [`vec`], [`ease`],
+//! [`rng`], [`color`] and [`font`]. They are plain arithmetic with no state of
+//! their own, so they cost nothing to a module that does not use them.
 
 #![no_std]
+
+pub mod color;
+pub mod ease;
+pub mod font;
+pub mod math;
+pub mod rng;
+pub mod vec;
 
 /// `#[se::stage]` — a function whose parameter list is its query.
 ///

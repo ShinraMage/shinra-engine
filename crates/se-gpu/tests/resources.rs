@@ -57,3 +57,11 @@ fn uv_indices_without_any_vt_are_ignored() {
     let m = parse_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1/1 2/2 3/3\n").unwrap();
     assert_eq!(m.vertices.len(), 3);
 }
+
+#[test]
+fn text_is_checked_and_left_for_the_game_to_read() {
+    // Text is not a GPU resource: it decodes to nothing and rides the blob path.
+    assert!(decode("txt", "héllo\nwörld".as_bytes()).unwrap().is_none());
+    let e = decode("txt", &[0xff, 0xfe, 0x00]).err().expect("not utf-8");
+    assert!(e.to_string().contains("utf-8"), "{e}");
+}

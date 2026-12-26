@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.33.0] — 2026-12-26
+
+- Plugins (0.32.0, tagged before this release): control vars and host textures
+  from outside the engine. `Vm::set_control`, `Gpu::set_host_texture`, and
+  `plugin.wit` in `contract.wit` via `use`.
+- `se` gives a `no_std` module what `core` lacks: `se::math` (`sqrt floor sin cos
+  atan2` …), `vec`, `ease`, `rng`, `color`, `font`. All `#[inline]`, so a game
+  pays only for what it calls.
+- `txt` assets: checked as UTF-8 at load and published as a blob for the game to
+  read. Text is drawn from a `png` glyph sheet; `se::font::cell` finds a
+  character's cell.
+- `se-play` with the `screen` feature has `player::Player`, the path from a
+  loaded game to a picture on a surface, for apps that embed the engine.
+  `step::MAX_STEPS` is public.
+
 
 ## [0.31.0] — 2026-12-13
 

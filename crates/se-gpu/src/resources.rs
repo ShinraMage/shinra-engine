@@ -132,7 +132,10 @@ pub fn decode_png(bytes: &[u8]) -> Result<ImageData> {
     Ok(ImageData { width: img.width(), height: img.height(), rgba: img.into_raw() })
 }
 
-/// `kind` is the asset's extension; anything but `obj` and `png` is a blob.
+/// `kind` is the asset's extension. `obj` and `png` go to the GPU; `txt` is
+/// text, checked to be UTF-8 here so a bad file names itself at load rather than
+/// reading as garbage in a game; anything else is a blob. Text and blobs are
+/// published into the arena for the game to read, by the asset's id.
 pub fn decode(kind: &str, bytes: &[u8]) -> Result<Option<Resource>> {
     Ok(match kind {
         "obj" => {
@@ -140,6 +143,10 @@ pub fn decode(kind: &str, bytes: &[u8]) -> Result<Option<Resource>> {
             Some(Resource::Mesh(parse_obj(text)?))
         }
         "png" => Some(Resource::Texture(decode_png(bytes)?)),
+        "txt" => {
+            std::str::from_utf8(bytes).context("txt is not utf-8")?;
+            None
+        }
         _ => None,
     })
 }

@@ -4,7 +4,7 @@
 use se_vm::input::{Keys, Pad, GESTURE_NONE};
 
 /// Steps one draw may run: a stall never makes the game race to catch up.
-const MAX_STEPS: u32 = 4;
+pub const MAX_STEPS: u32 = 4;
 
 /// How many fixed steps real time `dt` buys against the carried-over
 /// remainder `acc`, and the remainder left after taking them.
